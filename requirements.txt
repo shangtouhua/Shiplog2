@@ -1,0 +1,46 @@
+# TikTok视频防搬运去重工具依赖包
+# 支持Python 3.7-3.11
+
+# 核心视频处理库
+opencv-python>=4.8.0
+opencv-contrib-python>=4.8.0
+moviepy>=1.0.3
+numpy>=1.21.0
+
+# 音频处理库
+pydub>=0.25.1
+librosa>=0.10.0
+soundfile>=0.12.1
+
+# FFmpeg相关
+ffmpeg-python>=0.2.0
+
+# 其他依赖
+scipy>=1.9.0
+scikit-image>=0.19.0
+pillow>=9.0.0
+
+# 音频录制和处理（可选）
+speechrecognition>=3.10.0
+# PyAudio>=0.2.13  # 需要系统安装PortAudio库，如遇安装问题可跳过
+
+# 可选：GPU加速支持
+# cupy-cuda11x>=12.0.0  # 如果使用CUDA 11.x
+# cupy-cuda12x>=12.0.0  # 如果使用CUDA 12.x
+
+# 安装说明：
+# 1. 确保已安装FFmpeg（必需）
+#    - macOS: brew install ffmpeg
+#    - Ubuntu: sudo apt install ffmpeg
+#    - Windows: 从 https://ffmpeg.org/ 下载并添加到PATH
+#
+# 2. 安装Python依赖：
+#    pip install -r requirements.txt
+#
+# 3. 可选：安装GPU支持（需要CUDA）：
+#    pip install cupy-cuda11x  # 或 cupy-cuda12x
+#
+# 注意：某些功能可能需要额外的系统依赖：
+# - Ubuntu/Debian: sudo apt install libgl1 libglib2.0-0
+# - CentOS/RHEL: sudo yum install mesa-libGL
+# - macOS: 通常已预装
