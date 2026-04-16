@@ -75,7 +75,7 @@ class EncodingObfuscator:
             # 如果失败，尝试直接保存
             try:
                 video_clip.write_videofile(output_path, codec='libx264', audio_codec='aac',
-                                         temp_audiofile="temp.m4a", remove_temp=True, verbose=False)
+                                         temp_audiofile="temp.m4a", remove_temp=True)
                 return output_path
             except:
                 raise e
@@ -91,7 +91,6 @@ class EncodingObfuscator:
             audio_codec='aac',  # AAC音频编码
             temp_audiofile="temp.m4a",
             remove_temp=True,
-            verbose=False,
             logger=None
         )
 
@@ -205,11 +204,11 @@ class EncodingObfuscator:
                 movflags='+faststart',
                 # 设置标准编码参数，避免泄露信息
                 **{
-                    'metadata': 'title=',
-                    'metadata': 'author=',
-                    'metadata': 'description=',
-                    'metadata': 'comment=',
-                    'metadata': 'encoder=libx264'
+                    'metadata:title': '',
+                    'metadata:author': '',
+                    'metadata:description': '',
+                    'metadata:comment': '',
+                    'metadata:encoder': 'libx264'
                 }
             )
 
@@ -244,8 +243,7 @@ class EncodingObfuscator:
                     'g': str(gop_length),  # GOP长度
                     'keyint_min': str(keyint_min),  # 最小关键帧间隔
                     'scenecut': str(scenecut),  # 场景切换阈值
-                    'intra-refresh': 0,  # 禁用帧内刷新
-                    'x264opts': 'no-deblock'  # 简化编码选项
+                    'intra-refresh': 0  # 禁用帧内刷新
                 }
             )
 
@@ -273,8 +271,6 @@ class EncodingObfuscator:
                 **{
                     'flags': '+cgop',  # 关闭GOP闭合
                     'scenecut': str(random.randint(10, 80)),  # 随机场景切换
-                    'partitions': 'all',  # 使用所有分区类型
-                    'direct-pred': 'spatial',  # 空间预测
                     'b-adapt': 2,  # 高级B帧决策
                     'b-frames': random.randint(2, 8),  # 随机B帧数量
                     'weightb': 1,  # 启用B帧加权

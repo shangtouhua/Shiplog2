@@ -29,6 +29,47 @@ class VideoProcessor:
 
     def __init__(self, config: Dict[str, Any]):
         self.config = config
+        # 为保持时间一致性，生成固定的随机种子
+        self._generate_consistent_parameters()
+
+    def _generate_consistent_parameters(self):
+        """生成一致的随机参数，避免闪烁"""
+        # 为每个处理步骤生成固定的随机参数
+        random.seed(42)  # 固定种子确保一致性
+
+        self.consistent_params = {
+            'pixel_shift': {
+                'shift_x': random.uniform(*self.config['pixel_shift_range']),
+                'shift_y': random.uniform(*self.config['pixel_shift_range'])
+            },
+            'crop': {
+                'crop_percent': random.uniform(*self.config['crop_percentage_range']),
+                'crop_sides': random.sample(['top', 'bottom', 'left', 'right'], random.randint(1, 2))
+            },
+            'rotation': {
+                'angle': random.uniform(*self.config['rotation_range']) * random.choice([-1, 1])
+            },
+            'color': {
+                'brightness': 1.0 + random.uniform(*self.config['brightness_range']),
+                'contrast': 1.0 + random.uniform(*self.config['contrast_range']),
+                'saturation': 1.0 + random.uniform(*self.config['saturation_range'])
+            },
+            'blur_sharpen': {
+                'blur_sigma': random.uniform(*self.config['gaussian_blur_sigma']),
+                'sharpen_strength': random.uniform(*self.config['sharpen_strength'])
+            },
+            'rgb_shift': {
+                'b_shift': random.randint(self.config['color_shift_range'][0], self.config['color_shift_range'][1]),
+                'g_shift': random.randint(self.config['color_shift_range'][0], self.config['color_shift_range'][1]),
+                'r_shift': random.randint(self.config['color_shift_range'][0], self.config['color_shift_range'][1])
+            },
+            'vignette': {
+                'strength': random.uniform(*self.config['vignette_strength'])
+            },
+            'temperature': {
+                'warm': random.choice([True, False])
+            }
+        }
 
     def apply_all_processing(self, video_clip: VideoFileClip) -> VideoFileClip:
         """应用所有视频处理步骤"""
@@ -87,15 +128,16 @@ class VideoProcessor:
 
     def _apply_subpixel_shift(self, clip: VideoFileClip) -> VideoFileClip:
         """应用亚像素级微小位移"""
-        min_shift, max_shift = self.config['pixel_shift_range']
+        logger.info("应用亚像素级微小位移...")
+        params = self.consistent_params['pixel_shift']
+        # Use fixed direction to avoid flickering
+        shift_x = params['shift_x'] * (-1 if params['shift_x'] > 0 else 1)
+        shift_y = params['shift_y'] * (-1 if params['shift_y'] > 0 else 1)
+        logger.info(f"  位移参数: X={shift_x:.2f}px, Y={shift_y:.2f}px")
 
         def shift_frame(get_frame, t):
             frame = get_frame(t)
             height, width = frame.shape[:2]
-
-            # 随机生成位移量
-            shift_x = random.uniform(min_shift, max_shift) * random.choice([-1, 1])
-            shift_y = random.uniform(min_shift, max_shift) * random.choice([-1, 1])
 
             # 创建位移矩阵
             M = np.float32([[1, 0, shift_x], [0, 1, shift_y]])
@@ -106,18 +148,15 @@ class VideoProcessor:
 
             return shifted_frame
 
-        return clip.fl(shift_frame)
+        return clip.transform(shift_frame)
 
     def _apply_edge_cropping(self, clip: VideoFileClip) -> VideoFileClip:
         """应用轻微边缘裁剪"""
-        min_crop, max_crop = self.config['crop_percentage_range']
-
-        # 随机选择裁剪百分比
-        crop_percent = random.uniform(min_crop, max_crop)
-
-        # 随机选择裁剪哪一边
-        crop_sides = random.sample(['top', 'bottom', 'left', 'right'],
-                                 random.randint(1, 2))
+        logger.info("应用轻微边缘裁剪...")
+        params = self.consistent_params['crop']
+        crop_percent = params['crop_percent']
+        crop_sides = params['crop_sides']
+        logger.info(f"  裁剪参数: {crop_percent*100:.1f}%, 裁剪边: {crop_sides}")
 
         def crop_frame(get_frame, t):
             frame = get_frame(t)
@@ -139,14 +178,14 @@ class VideoProcessor:
 
             return resized_frame
 
-        return clip.fl(crop_frame)
+        return clip.transform(crop_frame)
 
     def _apply_rotation(self, clip: VideoFileClip) -> VideoFileClip:
         """应用极轻微旋转"""
-        min_angle, max_angle = self.config['rotation_range']
-
-        # 随机选择旋转角度
-        angle = random.uniform(min_angle, max_angle) * random.choice([-1, 1])
+        logger.info("应用极轻微旋转...")
+        params = self.consistent_params['rotation']
+        angle = params['angle']
+        logger.info(f"  旋转角度: {angle:.2f}°")
 
         def rotate_frame(get_frame, t):
             frame = get_frame(t)
@@ -164,17 +203,16 @@ class VideoProcessor:
 
             return rotated_frame
 
-        return clip.fl(rotate_frame)
+        return clip.transform(rotate_frame)
 
     def _apply_color_adjustments(self, clip: VideoFileClip) -> VideoFileClip:
         """应用颜色调整（亮度、对比度、饱和度）"""
-        brightness_range = self.config['brightness_range']
-        contrast_range = self.config['contrast_range']
-        saturation_range = self.config['saturation_range']
-
-        brightness_factor = 1.0 + random.uniform(*brightness_range)
-        contrast_factor = 1.0 + random.uniform(*contrast_range)
-        saturation_factor = 1.0 + random.uniform(*saturation_range)
+        logger.info("应用颜色调整...")
+        params = self.consistent_params['color']
+        brightness_factor = params['brightness']
+        contrast_factor = params['contrast']
+        saturation_factor = params['saturation']
+        logger.info(f"  亮度: {brightness_factor:.3f}, 对比度: {contrast_factor:.3f}, 饱和度: {saturation_factor:.3f}")
 
         def adjust_colors(get_frame, t):
             frame = get_frame(t)
@@ -192,15 +230,15 @@ class VideoProcessor:
 
             return frame
 
-        return clip.fl(adjust_colors)
+        return clip.transform(adjust_colors)
 
     def _apply_blur_and_sharpen(self, clip: VideoFileClip) -> VideoFileClip:
         """应用高斯模糊和锐化"""
-        blur_sigma_range = self.config['gaussian_blur_sigma']
-        sharpen_strength_range = self.config['sharpen_strength']
-
-        blur_sigma = random.uniform(*blur_sigma_range)
-        sharpen_strength = random.uniform(*sharpen_strength_range)
+        logger.info("应用高斯模糊和锐化...")
+        params = self.consistent_params['blur_sharpen']
+        blur_sigma = params['blur_sigma']
+        sharpen_strength = params['sharpen_strength']
+        logger.info(f"  模糊sigma: {blur_sigma:.2f}, 锐化强度: {sharpen_strength:.2f}")
 
         def blur_sharpen_frame(get_frame, t):
             frame = get_frame(t)
@@ -225,19 +263,19 @@ class VideoProcessor:
 
             return result
 
-        return clip.fl(blur_sharpen_frame)
+        return clip.transform(blur_sharpen_frame)
 
     def _apply_rgb_shift(self, clip: VideoFileClip) -> VideoFileClip:
         """应用RGB通道色彩偏移"""
-        shift_range = self.config['color_shift_range']
+        logger.info("应用RGB通道色彩偏移...")
+        params = self.consistent_params['rgb_shift']
+        b_shift = params['b_shift']
+        g_shift = params['g_shift']
+        r_shift = params['r_shift']
+        logger.info(f"  RGB偏移: B={b_shift}, G={g_shift}, R={r_shift}")
 
         def shift_rgb(get_frame, t):
             frame = get_frame(t)
-
-            # 随机生成各通道偏移
-            b_shift = random.randint(shift_range[0], shift_range[1])
-            g_shift = random.randint(shift_range[0], shift_range[1])
-            r_shift = random.randint(shift_range[0], shift_range[1])
 
             # 分离通道
             b, g, r = cv2.split(frame)
@@ -252,32 +290,36 @@ class VideoProcessor:
 
             return shifted_frame
 
-        return clip.fl(shift_rgb)
+        return clip.transform(shift_rgb)
 
     def _apply_noise(self, clip: VideoFileClip) -> VideoFileClip:
         """添加数字噪点"""
+        logger.info("添加数字噪点...")
         noise_intensity = self.config['noise_intensity']
+        logger.info(f"  噪点强度: {noise_intensity}")
+
+        # 预生成噪声模式以避免闪烁
+        height, width = clip.size[1], clip.size[0]
+        random.seed(123)  # 固定种子
+        noise_pattern = np.random.normal(0, noise_intensity * 255, (height, width, 3)).astype(np.int16)
 
         def add_noise(get_frame, t):
             frame = get_frame(t)
-            height, width = frame.shape[:2]
 
-            # 生成高斯噪声
-            noise = np.random.normal(0, noise_intensity * 255, (height, width, 3))
-            noise = noise.astype(np.int16)
-
-            # 添加噪声
-            noisy_frame = frame.astype(np.int16) + noise
+            # 添加预生成的噪声
+            noisy_frame = frame.astype(np.int16) + noise_pattern
             noisy_frame = np.clip(noisy_frame, 0, 255).astype(np.uint8)
 
             return noisy_frame
 
-        return clip.fl(add_noise)
+        return clip.transform(add_noise)
 
     def _apply_vignette(self, clip: VideoFileClip) -> VideoFileClip:
         """应用暗角效果"""
-        vignette_range = self.config['vignette_strength']
-        vignette_strength = random.uniform(*vignette_range)
+        logger.info("应用暗角效果...")
+        params = self.consistent_params['vignette']
+        vignette_strength = params['strength']
+        logger.info(f"  暗角强度: {vignette_strength:.3f}")
 
         def add_vignette(get_frame, t):
             frame = get_frame(t)
@@ -302,17 +344,20 @@ class VideoProcessor:
 
             return vignette_frame.astype(np.uint8)
 
-        return clip.fl(add_vignette)
+        return clip.transform(add_vignette)
 
     def _apply_temperature_shift(self, clip: VideoFileClip) -> VideoFileClip:
         """应用色温偏移"""
-        temp_shift = self.config['temperature_shift']
+        logger.info("应用色温偏移...")
+        params = self.consistent_params['temperature']
+        is_warm = params['warm']
+        temp_type = "暖色调" if is_warm else "冷色调"
+        logger.info(f"  色温类型: {temp_type}")
 
         def shift_temperature(get_frame, t):
             frame = get_frame(t)
 
-            # 随机选择冷暖色调
-            if random.choice([True, False]):
+            if is_warm:
                 # 暖色调（增加红色，减少蓝色）
                 frame[:, :, 2] = cv2.convertScaleAbs(frame[:, :, 2], alpha=1.05, beta=0)  # Red
                 frame[:, :, 0] = cv2.convertScaleAbs(frame[:, :, 0], alpha=0.95, beta=0)  # Blue
@@ -323,7 +368,7 @@ class VideoProcessor:
 
             return frame
 
-        return clip.fl(shift_temperature)
+        return clip.transform(shift_temperature)
 
     def _remove_subtitles(self, clip: VideoFileClip) -> VideoFileClip:
         """AI去字幕（简化版本）"""
@@ -346,7 +391,7 @@ class VideoProcessor:
 
             return frame
 
-        return clip.fl(remove_subtitles_simple)
+        return clip.transform(remove_subtitles_simple)
 
     def _apply_local_blur(self, clip: VideoFileClip) -> VideoFileClip:
         """局部物体模糊"""
@@ -382,7 +427,7 @@ class VideoProcessor:
 
             return frame
 
-        return clip.fl(local_blur)
+        return clip.transform(local_blur)
 
     def _apply_style_transfer(self, clip: VideoFileClip) -> VideoFileClip:
         """风格迁移（简化版本）"""
@@ -439,27 +484,29 @@ class VideoProcessor:
 
             return frame
 
-        return clip.fl(apply_style)
+        return clip.transform(apply_style)
 
     def _apply_overlay(self, clip: VideoFileClip) -> VideoFileClip:
         """画中画叠加"""
+        logger.info("应用画中画叠加...")
+
+        # 预生成静态纹理以避免闪烁
+        height, width = clip.size[1], clip.size[0]
+        random.seed(456)  # 固定种子
+        static_texture = np.random.rand(height, width, 3).astype(np.float32)
+        static_texture = np.sin(static_texture * 2 * np.pi) * 0.5 + 0.5
+        static_texture = (static_texture * 255 * 0.003).astype(np.uint8)  # 更低强度
+
+        logger.info(f"  叠加纹理: {static_texture.shape}, 强度: 0.3%")
+
         def add_overlay(get_frame, t):
             frame = get_frame(t)
-            height, width = frame.shape[:2]
 
-            # 创建动态纹理层
-            texture = np.random.rand(height, width, 3).astype(np.float32)
-
-            # 应用动态效果
-            time_factor = (t * 10) % 1.0
-            texture = np.sin(texture * 2 * np.pi + time_factor) * 0.5 + 0.5
-
-            # 转换为0-255范围
-            texture = (texture * 255 * 0.02).astype(np.uint8)  # 低透明度
-
-            # 使用滤色混合模式
-            overlay_frame = 255 - ((255 - frame) * (255 - texture) // 255)
+            # 使用预生成的静态纹理，避免闪烁
+            alpha = 0.08  # 混合系数
+            overlay_frame = frame.astype(np.float32) + static_texture.astype(np.float32) * alpha
+            overlay_frame = np.clip(overlay_frame, 0, 255).astype(np.uint8)
 
             return overlay_frame
 
-        return clip.fl(add_overlay)
+        return clip.transform(add_overlay)

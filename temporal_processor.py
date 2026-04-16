@@ -70,14 +70,15 @@ class TemporalProcessor:
 
         logger.info(f"应用变速: {speed_factor:.3f}x")
 
-        # 使用moviepy的speedx函数
-        processed_clip = speedx(clip, factor=speed_factor)
+        # 使用moviepy的MultiplySpeed函数
+        processed_clip = clip.with_effects([MultiplySpeed(speed_factor)])
 
         return processed_clip
 
     def _apply_frame_dropping(self, clip: VideoFileClip) -> VideoFileClip:
         """随机删除无关帧"""
         drop_probability = self.config['frame_drop_probability']
+        logger.info(f"应用帧删除: 概率={drop_probability*100:.1f}%")
 
         def drop_frames(get_frame, t):
             # 随机决定是否删除当前帧
@@ -87,11 +88,12 @@ class TemporalProcessor:
                 return get_frame(prev_t)
             return get_frame(t)
 
-        return clip.fl(drop_frames)
+        return clip.transform(drop_frames)
 
     def _apply_frame_insertion(self, clip: VideoFileClip) -> VideoFileClip:
         """随机插入重复帧或黑帧"""
         insert_probability = self.config['frame_insert_probability']
+        logger.info(f"应用帧插入: 概率={insert_probability*100:.1f}%")
 
         def insert_frames(get_frame, t):
             # 随机决定是否插入特殊帧
@@ -106,7 +108,7 @@ class TemporalProcessor:
                     return np.zeros_like(frame)
             return get_frame(t)
 
-        return clip.fl(insert_frames)
+        return clip.transform(insert_frames)
 
     def _apply_segment_speed_variation(self, clip: VideoFileClip) -> VideoFileClip:
         """分段随机变速"""
@@ -123,14 +125,14 @@ class TemporalProcessor:
             segment_end = min(current_time + segment_duration, total_duration)
 
             # 提取当前片段
-            segment = clip.subclip(current_time, segment_end)
+            segment = clip.subclipped(current_time, segment_end)
 
             # 为当前片段生成随机速度
             segment_speed = random.uniform(speed_range[0], speed_range[1])
 
             # 应用变速
             if segment_speed != 1.0:
-                segment = speedx(segment, factor=segment_speed)
+                segment = segment.with_effects([MultiplySpeed(segment_speed)])
 
             segments.append(segment)
             current_time = segment_end
@@ -154,7 +156,7 @@ class TemporalProcessor:
         # 先保存到临时文件
         clip.write_videofile(temp_video_path, codec='libx264', audio_codec='aac',
                            temp_audiofile=os.path.join(temp_dir, "temp_audio.m4a"),
-                           remove_temp=True, verbose=False)
+                           remove_temp=True)
 
         # 使用FFmpeg进行帧重排
         try:
@@ -194,7 +196,7 @@ class TemporalProcessor:
                 stream = stream.filter('setpts', f'PTS+{time_shift}/TB')
 
             stream = ffmpeg.output(stream, output_path, codec='libx264',
-                                 audio_codec='aac', ac=2, ar=44100)
+                                 audio_codec='aac')
             stream = ffmpeg.overwrite_output(stream)
 
             ffmpeg.run(stream, quiet=True)
@@ -255,7 +257,7 @@ class TemporalProcessor:
 
             return get_frame(t)
 
-        return clip.fl(frame_mixing)
+        return clip.transform(frame_mixing)
 
     def adjust_gop_structure(self, input_path: str, output_path: str) -> bool:
         """调整GOP结构"""
@@ -323,7 +325,7 @@ class TemporalProcessor:
 
             return jittered_frame
 
-        return clip.fl(jitter_chroma)
+        return clip.transform(jitter_chroma)
 
     def apply_luminance_fluctuation(self, clip: VideoFileClip) -> VideoFileClip:
         """应用超低频亮度波动"""
@@ -344,7 +346,7 @@ class TemporalProcessor:
 
             return fluctuation_frame
 
-        return clip.fl(fluctuate_luminance)
+        return clip.transform(fluctuate_luminance)
 
     def apply_pixel_format_perturbation(self, clip: VideoFileClip) -> VideoFileClip:
         """应用像素格式随机微扰"""
@@ -369,4 +371,4 @@ class TemporalProcessor:
 
             return perturbed_frame
 
-        return clip.fl(perturb_pixel_format)
+        return clip.transform(perturb_pixel_format)

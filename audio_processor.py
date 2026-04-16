@@ -16,7 +16,7 @@ import math
 import wave
 import io
 from typing import Tuple, Optional, Dict, Any
-from moviepy import VideoFileClip, AudioFileClip
+from moviepy import VideoFileClip, AudioFileClip, concatenate_audioclips
 from pydub import AudioSegment
 import librosa
 import soundfile as sf
@@ -45,7 +45,7 @@ class AudioProcessor:
         try:
             # 提取音频
             audio_path = os.path.join(temp_dir, "temp_audio.wav")
-            video_clip.audio.write_audiofile(audio_path, verbose=False, logger=None)
+            video_clip.audio.write_audiofile(audio_path)
 
             # 加载音频进行处理
             audio = AudioSegment.from_wav(audio_path)
@@ -418,11 +418,4 @@ class AudioProcessor:
             return audio
 
 
-def concatenate_audioclips(clips):
-    """合并多个音频剪辑"""
-    if not clips:
-        return None
-    result = clips[0]
-    for clip in clips[1:]:
-        result = result.append(clip)
-    return result
+# Remove local concatenate_audioclips function - use moviepy's version

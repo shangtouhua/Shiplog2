@@ -166,6 +166,17 @@ class TikTokAntiDetector:
                 # 应用编码混淆
                 processed_clip = self._apply_encoding_obfuscation(processed_clip, output_path)
 
+                # 如果编码混淆失败，直接保存处理后的视频
+                if not os.path.exists(output_path):
+                    logger.info("编码混淆失败，直接保存处理后的视频...")
+                    processed_clip.write_videofile(
+                        output_path,
+                        codec='libx264',
+                        audio_codec='aac',
+                        temp_audiofile="temp.m4a",
+                        remove_temp=True
+                    )
+
                 # 清理临时文件
                 video_clip.close()
                 if hasattr(processed_clip, 'close'):
@@ -288,6 +299,32 @@ class TikTokAntiDetector:
         temp_dir = self._create_temp_dir()
         try:
             return self.temporal_processor.apply_all_temporal_processing(video_clip, temp_dir)
+        finally:
+            self._cleanup_temp_dir(temp_dir)
+
+    def _apply_encoding_obfuscation(self, video_clip: VideoFileClip, output_path: str) -> VideoFileClip:
+        """应用编码混淆"""
+        logger.info("应用编码混淆...")
+        temp_dir = self._create_temp_dir()
+        try:
+            # 创建临时输出路径
+            temp_output = os.path.join(temp_dir, "encoding_temp.mp4")
+
+            # 应用编码混淆处理
+            final_output_path = self.encoding_obfuscator.apply_all_encoding_obfuscation(
+                video_clip, temp_output, output_path
+            )
+
+            # 重新加载处理后的视频
+            if os.path.exists(final_output_path):
+                return VideoFileClip(final_output_path)
+            else:
+                logger.warning("编码混淆处理失败，返回原视频")
+                return video_clip
+
+        except Exception as e:
+            logger.error(f"编码混淆处理失败: {e}，返回原视频")
+            return video_clip
         finally:
             self._cleanup_temp_dir(temp_dir)
 
