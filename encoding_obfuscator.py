@@ -41,41 +41,108 @@ class EncodingObfuscator:
         try:
             # 1. 输出格式和编码设置
             self._set_output_format(video_clip, temp_output)
+            current_file = temp_output
 
             # 2. 随机调整码率
-            temp_output = self._adjust_bitrate(temp_output, output_path)
+            result = self._adjust_bitrate(current_file, output_path)
+            if result != current_file and os.path.exists(result):
+                if current_file != input_path:
+                    try:
+                        os.remove(current_file)
+                    except:
+                        pass
+                current_file = output_path
 
             # 3. 分辨率微调整
-            temp_output = self._adjust_resolution(temp_output, output_path)
+            result = self._adjust_resolution(current_file, output_path)
+            if result != current_file and os.path.exists(result):
+                if current_file != input_path:
+                    try:
+                        os.remove(current_file)
+                    except:
+                        pass
+                current_file = output_path
 
             # 4. 清除所有视频元数据
-            temp_output = self._clear_metadata(temp_output, output_path)
+            result = self._clear_metadata(current_file, output_path)
+            if result != current_file and os.path.exists(result):
+                if current_file != input_path:
+                    try:
+                        os.remove(current_file)
+                    except:
+                        pass
+                current_file = output_path
 
             # 5. 改变GOP结构
-            temp_output = self._modify_gop_structure(temp_output, output_path)
+            result = self._modify_gop_structure(current_file, output_path)
+            if result != current_file and os.path.exists(result):
+                if current_file != input_path:
+                    try:
+                        os.remove(current_file)
+                    except:
+                        pass
+                current_file = output_path
 
             # 6. 强制帧类型混合随机化
-            temp_output = self._randomize_frame_types(temp_output, output_path)
+            result = self._randomize_frame_types(current_file, output_path)
+            if result != current_file and os.path.exists(result):
+                if current_file != input_path:
+                    try:
+                        os.remove(current_file)
+                    except:
+                        pass
+                current_file = output_path
 
             # 7. 改变像素格式
-            temp_output = self._modify_pixel_format(temp_output, output_path)
+            result = self._modify_pixel_format(current_file, output_path)
+            if result != current_file and os.path.exists(result):
+                if current_file != input_path:
+                    try:
+                        os.remove(current_file)
+                    except:
+                        pass
+                current_file = output_path
 
             # 8. 调整视频帧率
-            final_output = self._adjust_frame_rate(temp_output, output_path)
+            final_output = self._adjust_frame_rate(current_file, output_path)
+            if final_output != current_file and os.path.exists(final_output):
+                if current_file != input_path:
+                    try:
+                        os.remove(current_file)
+                    except:
+                        pass
+                current_file = final_output
+
+            # 确保最终文件存在
+            if not os.path.exists(current_file):
+                # 如果所有步骤都失败，直接保存视频
+                logger.warning("所有编码混淆步骤失败，直接保存视频")
+                video_clip.write_videofile(
+                    output_path,
+                    codec='libx264',
+                    audio_codec='aac',
+                    temp_audiofile="temp.m4a",
+                    remove_temp=True,
+                )
+                current_file = output_path
 
             # 清理临时文件
-            if os.path.exists(temp_output) and temp_output != output_path:
-                os.remove(temp_output)
+            if os.path.exists(temp_output) and temp_output != current_file:
+                try:
+                    os.remove(temp_output)
+                except:
+                    pass
 
             logger.info("编码混淆完成")
-            return final_output
+            return current_file
 
         except Exception as e:
             logger.error(f"编码混淆失败: {e}")
             # 如果失败，尝试直接保存
             try:
                 video_clip.write_videofile(output_path, codec='libx264', audio_codec='aac',
-                                         temp_audiofile="temp.m4a", remove_temp=True)
+                                         temp_audiofile="temp.m4a", remove_temp=True,
+)
                 return output_path
             except:
                 raise e
@@ -91,7 +158,6 @@ class EncodingObfuscator:
             audio_codec='aac',  # AAC音频编码
             temp_audiofile="temp.m4a",
             remove_temp=True,
-            logger=None
         )
 
     def _adjust_bitrate(self, input_path: str, output_path: str) -> str:
@@ -126,19 +192,25 @@ class EncodingObfuscator:
             stream = ffmpeg.output(
                 stream,
                 output_path,
-                codec='libx264',
                 **{
+                    'c:v': 'libx264',
                     'b:v': str(new_bitrate),
                     'minrate': str(min_bitrate),
                     'maxrate': str(max_bitrate),
                     'bufsize': str(buf_size),
-                    'nal-hrd': 'vbr'  # 启用VBR
-                },
-                audio_codec='aac'
+                    'nal-hrd': 'vbr',  # 启用VBR
+                    'c:a': 'aac'
+                }
             )
 
             stream = ffmpeg.overwrite_output(stream)
-            ffmpeg.run(stream, quiet=True)
+
+            # 捕获错误信息以便更好诊断
+            try:
+                ffmpeg.run(stream, capture_stderr=True)
+            except ffmpeg.Error as e:
+                logger.warning(f"码率调整失败: ffmpeg error ({e.stderr.decode('utf-8', errors='ignore')[:100]})，使用原文件")
+                return input_path
 
             return output_path
 
@@ -177,10 +249,22 @@ class EncodingObfuscator:
 
             stream = ffmpeg.input(input_path)
             stream = ffmpeg.filter(stream, 'scale', new_width, new_height)
-            stream = ffmpeg.output(stream, output_path, codec='libx264', audio_codec='aac')
+            stream = ffmpeg.output(
+                stream,
+                output_path,
+                **{
+                    'c:v': 'libx264',
+                    'c:a': 'aac'
+                }
+            )
 
             stream = ffmpeg.overwrite_output(stream)
-            ffmpeg.run(stream, quiet=True)
+
+            try:
+                ffmpeg.run(stream, capture_stderr=True)
+            except ffmpeg.Error as e:
+                logger.warning(f"分辨率调整失败: ffmpeg error ({e.stderr.decode('utf-8', errors='ignore')[:100]})，使用原文件")
+                return input_path
 
             return output_path
 
@@ -197,23 +281,26 @@ class EncodingObfuscator:
             stream = ffmpeg.output(
                 stream,
                 output_path,
-                codec='libx264',
-                audio_codec='aac',
-                # 清除所有元数据
-                map_metadata=-1,
-                movflags='+faststart',
-                # 设置标准编码参数，避免泄露信息
                 **{
-                    'metadata:title': '',
-                    'metadata:author': '',
-                    'metadata:description': '',
-                    'metadata:comment': '',
-                    'metadata:encoder': 'libx264'
+                    'c:v': 'libx264',
+                    'c:a': 'aac',
+                    'map_metadata': -1,
+                    'movflags': '+faststart',
+                    'metadata': 'title=',
+                    'metadata': 'author=',
+                    'metadata': 'description=',
+                    'metadata': 'comment=',
+                    'metadata': 'encoder=libx264'
                 }
             )
 
             stream = ffmpeg.overwrite_output(stream)
-            ffmpeg.run(stream, quiet=True)
+
+            try:
+                ffmpeg.run(stream, capture_stderr=True)
+            except ffmpeg.Error as e:
+                logger.warning(f"元数据清除失败: ffmpeg error ({e.stderr.decode('utf-8', errors='ignore')[:100]})，使用原文件")
+                return input_path
 
             return output_path
 
@@ -237,9 +324,9 @@ class EncodingObfuscator:
             stream = ffmpeg.output(
                 stream,
                 output_path,
-                codec='libx264',
-                audio_codec='aac',
                 **{
+                    'c:v': 'libx264',
+                    'c:a': 'aac',
                     'g': str(gop_length),  # GOP长度
                     'keyint_min': str(keyint_min),  # 最小关键帧间隔
                     'scenecut': str(scenecut),  # 场景切换阈值
@@ -248,7 +335,12 @@ class EncodingObfuscator:
             )
 
             stream = ffmpeg.overwrite_output(stream)
-            ffmpeg.run(stream, quiet=True)
+
+            try:
+                ffmpeg.run(stream, capture_stderr=True)
+            except ffmpeg.Error as e:
+                logger.warning(f"GOP结构调整失败: ffmpeg error ({e.stderr.decode('utf-8', errors='ignore')[:100]})，使用原文件")
+                return input_path
 
             return output_path
 
@@ -266,9 +358,9 @@ class EncodingObfuscator:
             stream = ffmpeg.output(
                 stream,
                 output_path,
-                codec='libx264',
-                audio_codec='aac',
                 **{
+                    'c:v': 'libx264',
+                    'c:a': 'aac',
                     'flags': '+cgop',  # 关闭GOP闭合
                     'scenecut': str(random.randint(10, 80)),  # 随机场景切换
                     'b-adapt': 2,  # 高级B帧决策
@@ -279,7 +371,12 @@ class EncodingObfuscator:
             )
 
             stream = ffmpeg.overwrite_output(stream)
-            ffmpeg.run(stream, quiet=True)
+
+            try:
+                ffmpeg.run(stream, capture_stderr=True)
+            except ffmpeg.Error as e:
+                logger.warning(f"帧类型随机化失败: ffmpeg error ({e.stderr.decode('utf-8', errors='ignore')[:100]})，使用原文件")
+                return input_path
 
             return output_path
 
@@ -306,15 +403,20 @@ class EncodingObfuscator:
             stream = ffmpeg.output(
                 stream,
                 output_path,
-                codec='libx264',
-                audio_codec='aac',
                 **{
+                    'c:v': 'libx264',
+                    'c:a': 'aac',
                     'pix_fmt': selected_format
                 }
             )
 
             stream = ffmpeg.overwrite_output(stream)
-            ffmpeg.run(stream, quiet=True)
+
+            try:
+                ffmpeg.run(stream, capture_stderr=True)
+            except ffmpeg.Error as e:
+                logger.warning(f"像素格式修改失败: ffmpeg error ({e.stderr.decode('utf-8', errors='ignore')[:100]})，使用原文件")
+                return input_path
 
             return output_path
 
@@ -343,19 +445,43 @@ class EncodingObfuscator:
 
                 stream = ffmpeg.input(input_path)
                 stream = ffmpeg.filter(stream, 'fps', fps=new_fps, round='up')
-                stream = ffmpeg.output(stream, output_path, codec='libx264', audio_codec='aac')
+                stream = ffmpeg.output(
+                    stream,
+                    output_path,
+                    **{
+                        'c:v': 'libx264',
+                        'c:a': 'aac'
+                    }
+                )
 
                 stream = ffmpeg.overwrite_output(stream)
-                ffmpeg.run(stream, quiet=True)
+
+                try:
+                    ffmpeg.run(stream, capture_stderr=True)
+                except ffmpeg.Error as e:
+                    logger.warning(f"帧率调整失败: ffmpeg error ({e.stderr.decode('utf-8', errors='ignore')[:100]})，使用原文件")
+                    return input_path
 
                 return output_path
             else:
                 # 即使不改变帧率，也重新编码以确保格式统一
                 stream = ffmpeg.input(input_path)
-                stream = ffmpeg.output(stream, output_path, codec='libx264', audio_codec='aac')
+                stream = ffmpeg.output(
+                    stream,
+                    output_path,
+                    **{
+                        'c:v': 'libx264',
+                        'c:a': 'aac'
+                    }
+                )
 
                 stream = ffmpeg.overwrite_output(stream)
-                ffmpeg.run(stream, quiet=True)
+
+                try:
+                    ffmpeg.run(stream, capture_stderr=True)
+                except ffmpeg.Error as e:
+                    logger.warning(f"帧率调整失败: ffmpeg error ({e.stderr.decode('utf-8', errors='ignore')[:100]})，使用原文件")
+                    return input_path
 
                 return output_path
 

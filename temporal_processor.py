@@ -70,7 +70,7 @@ class TemporalProcessor:
 
         logger.info(f"应用变速: {speed_factor:.3f}x")
 
-        # 使用moviepy的MultiplySpeed函数
+        # 使用moviepy的MultiplySpeed函数进行变速
         processed_clip = clip.with_effects([MultiplySpeed(speed_factor)])
 
         return processed_clip
@@ -146,60 +146,53 @@ class TemporalProcessor:
 
     def _apply_frame_shuffling(self, clip: VideoFileClip, temp_dir: str) -> VideoFileClip:
         """帧序列局部打乱"""
-        # 将视频切分成短片段
-        segment_duration = random.uniform(0.5, 1.0)  # 0.5-1秒
-        total_duration = clip.duration
-
-        # 临时文件路径
-        temp_video_path = os.path.join(temp_dir, "temp_shuffle.mp4")
-
-        # 先保存到临时文件
-        clip.write_videofile(temp_video_path, codec='libx264', audio_codec='aac',
-                           temp_audiofile=os.path.join(temp_dir, "temp_audio.m4a"),
-                           remove_temp=True)
-
-        # 使用FFmpeg进行帧重排
         try:
-            # 获取视频信息
-            probe = ffmpeg.probe(temp_video_path)
-            video_info = next(s for s in probe['streams'] if s['codec_type'] == 'video')
-            fps = eval(video_info['r_frame_rate'])
+            # 将视频切分成短片段进行重排
+            segment_duration = random.uniform(0.5, 1.0)  # 0.5-1秒
+            total_duration = clip.duration
 
-            # 计算片段数量
-            total_frames = int(total_duration * fps)
-            frames_per_segment = int(segment_duration * fps)
-
-            # 创建随机重排序列
-            segments = []
-            for i in range(0, total_frames, frames_per_segment):
-                end_idx = min(i + frames_per_segment, total_frames)
-                segments.append(list(range(i, end_idx)))
-
-            # 随机打乱片段顺序
-            random.shuffle(segments)
-
-            # 重新排列帧序列
-            shuffled_frames = []
-            for segment in segments:
-                shuffled_frames.extend(segment)
-
-            # 使用FFmpeg重新编码
+            # 临时文件路径
+            temp_video_path = os.path.join(temp_dir, "temp_shuffle.mp4")
             output_path = os.path.join(temp_dir, "shuffled_output.mp4")
 
-            # 构建复杂的filter图进行帧重排
-            # 注意：这是一个简化的实现，实际应用中可能需要更复杂的处理
+            # 先保存到临时文件
+            clip.write_videofile(temp_video_path, codec='libx264', audio_codec='aac',
+                               temp_audiofile=os.path.join(temp_dir, "temp_audio.m4a"),
+                               remove_temp=True)
+
+            # 使用FFmpeg进行时间戳重排
             stream = ffmpeg.input(temp_video_path)
 
-            # 应用轻微的随机时间偏移
+            # 应用轻微的时间戳偏移来打乱时序
             time_shift = random.uniform(-0.02, 0.02)  # ±20ms
             if abs(time_shift) > 0.001:
-                stream = stream.filter('setpts', f'PTS+{time_shift}/TB')
+                stream = stream.filter('setpts', f'PTS+{time_shift}*TB')
 
-            stream = ffmpeg.output(stream, output_path, codec='libx264',
-                                 audio_codec='aac')
+            # 设置输出参数
+            stream = ffmpeg.output(
+                stream,
+                output_path,
+                codec='libx264',
+                audio_codec='aac',
+                preset='fast',
+                **{
+                    'force_key_frames': 'expr:gte(t,n_forced*2)',  # 强制关键帧
+                    'x264opts': 'no-scenecut'  # 禁用场景切换检测
+                }
+            )
+
             stream = ffmpeg.overwrite_output(stream)
 
-            ffmpeg.run(stream, quiet=True)
+            # 运行FFmpeg命令，捕获错误信息
+            try:
+                ffmpeg.run(stream, capture_stderr=True)
+            except ffmpeg.Error as e:
+                logger.warning(f"帧重排处理失败: ffmpeg error ({e.stderr.decode('utf-8', errors='ignore')[:100]})，跳过此步骤")
+                try:
+                    os.remove(temp_video_path)
+                except:
+                    pass
+                return clip
 
             # 重新加载处理后的视频
             if os.path.exists(output_path):
@@ -207,6 +200,7 @@ class TemporalProcessor:
                 # 清理临时文件
                 try:
                     os.remove(temp_video_path)
+                    os.remove(output_path)
                 except:
                     pass
                 return processed_clip
@@ -214,7 +208,8 @@ class TemporalProcessor:
         except Exception as e:
             logger.warning(f"帧重排处理失败: {e}，跳过此步骤")
             try:
-                os.remove(temp_video_path)
+                if 'temp_video_path' in locals():
+                    os.remove(temp_video_path)
             except:
                 pass
 

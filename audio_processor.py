@@ -127,7 +127,11 @@ class AudioProcessor:
             # 创建延迟的左声道
             silence = AudioSegment.silent(duration=delay_ms)
             delayed_left = silence + left_channel
-            delayed_left = delayed_left[:len(right_channel)]  # 截断到相同长度
+
+            # 确保两个声道长度一致，避免数组大小不匹配
+            min_length = min(len(delayed_left), len(right_channel))
+            delayed_left = delayed_left[:min_length]
+            right_channel = right_channel[:min_length]
 
             # 合并声道
             processed_audio = AudioSegment.from_mono_audiosegments(delayed_left, right_channel)
@@ -140,7 +144,11 @@ class AudioProcessor:
             # 创建延迟的右声道
             silence = AudioSegment.silent(duration=delay_ms)
             delayed_right = silence + right_channel
-            delayed_right = delayed_right[:len(left_channel)]  # 截断到相同长度
+
+            # 确保两个声道长度一致，避免数组大小不匹配
+            min_length = min(len(left_channel), len(delayed_right))
+            left_channel = left_channel[:min_length]
+            delayed_right = delayed_right[:min_length]
 
             # 合并声道
             processed_audio = AudioSegment.from_mono_audiosegments(left_channel, delayed_right)
