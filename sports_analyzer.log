@@ -1,0 +1,5 @@
+2026-04-29 10:11:14,201 - __main__ - INFO - Test log message
+2026-04-29 11:09:11,336 - __main__ - INFO - Test log message
+2026-04-29 11:12:22,774 - __main__ - INFO - Test log message
+2026-04-29 11:18:32,737 - sports_data_analyzer.data_collectors.sports_data - INFO - Generated 33 historical data points
+2026-04-29 11:56:08,437 - sports_data_analyzer.data_collectors.sports_data - INFO - Generated 29 historical data points
